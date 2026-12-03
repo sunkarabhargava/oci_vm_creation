@@ -84,7 +84,10 @@ die() {
 }
 
 is_true() {
-    [[ "${1,,}" == "true" || "$1" == "1" || "${1,,}" == "yes" ]]
+    case "$1" in
+        [Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|1) return 0 ;;
+        *) return 1 ;;
+    esac
 }
 
 validate_number() {

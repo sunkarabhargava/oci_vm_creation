@@ -221,7 +221,7 @@ class ShellTests(unittest.TestCase):
             (temp / "mock.sh").write_text('''
 python3() {
     if [[ "$1" == */preflight.py ]]; then cat "$TEST_DIR/preflight.json";
-    else python "$@" | tr -d '\\r'; fi
+    else command python3 "$@" | tr -d '\\r'; fi
 }
 oci() {
     printf '%s\\n' "$*" >> "$TEST_DIR/calls"

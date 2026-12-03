@@ -8,6 +8,13 @@ import time
 
 INTERVAL_SECONDS = 300
 MAX_ATTEMPTS = 60
+VM_CONFIGURATIONS = (
+    ("2", "12"),
+    ("1", "6"),
+    ("1", "4"),
+    ("1", "2"),
+    ("1", "1"),
+)
 SCRIPT = Path(__file__).with_name("provision.sh")
 
 
@@ -46,8 +53,17 @@ def run():
             return 0
         started = time.monotonic()
         offset = output.stat().st_size if output.exists() else 0
-        print(f"Provisioning attempt {attempt}/{window}; {remaining} attempts remaining in the budget.", flush=True)
-        result = subprocess.run(["bash", str(SCRIPT)])
+        configuration = VM_CONFIGURATIONS[(1000 - remaining) % len(VM_CONFIGURATIONS)]
+        ocpus, memory_gb = configuration
+        launch_env = os.environ.copy()
+        launch_env["VM_OCPUS"] = ocpus
+        launch_env["VM_MEMORY_GB"] = memory_gb
+        print(
+            f"Provisioning attempt {attempt}/{window}; {remaining} attempts remaining in the budget; "
+            f"trying {ocpus} OCPU(s) and {memory_gb} GB RAM.",
+            flush=True,
+        )
+        result = subprocess.run(["bash", str(SCRIPT)], env=launch_env)
         if result.returncode:
             return result.returncode
         decisions = output.read_bytes()[offset:].decode("utf-8").splitlines() if output.exists() else []

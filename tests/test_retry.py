@@ -27,10 +27,13 @@ class RetryTests(unittest.TestCase):
 
     def invoke(self, results, active=None, attempts=3):
         calls = []
+        configurations = []
         sleeps = []
 
-        def launch(args):
+        def launch(args, **kwargs):
             calls.append(self.clock)
+            launch_env = kwargs.get("env", {})
+            configurations.append((launch_env.get("VM_OCPUS"), launch_env.get("VM_MEMORY_GB")))
             code, decision = results[len(calls) - 1]
             self.clock += 10
             if decision:
@@ -49,36 +52,36 @@ class RetryTests(unittest.TestCase):
              patch.object(retry.time, "sleep", side_effect=sleep), \
              patch("builtins.print"):
             result = retry.run()
-        return result, calls, sleeps
+        return result, calls, sleeps, configurations
 
     def test_capacity_retries_five_minutes_apart_then_stops_on_acceptance(self):
-        code, calls, sleeps = self.invoke([(0, "pause=true\npause=false\n"), (0, "pause=true\n")])
+        code, calls, sleeps, _ = self.invoke([(0, "pause=true\npause=false\n"), (0, "pause=true\n")])
         self.assertEqual(code, 0)
         self.assertEqual(calls, [0, 300])
         self.assertEqual(sleeps, [290])
         self.assertNotIn("continue=true", self.output.read_text())
 
     def test_uncertain_failure_preserves_pause_and_never_retries(self):
-        code, calls, sleeps = self.invoke([(1, "pause=true\n")])
+        code, calls, sleeps, _ = self.invoke([(1, "pause=true\n")])
         self.assertEqual(code, 1)
         self.assertEqual(calls, [0])
         self.assertEqual(sleeps, [])
         self.assertEqual(self.output.read_text(), "pause=true\n")
 
     def test_missing_new_decision_cannot_reuse_previous_capacity_rejection(self):
-        code, calls, _ = self.invoke([(0, "pause=false\n"), (0, "")])
+        code, calls, _, _ = self.invoke([(0, "pause=false\n"), (0, "")])
         self.assertEqual(code, 0)
         self.assertEqual(calls, [0, 300])
         self.assertNotIn("continue=true", self.output.read_text())
 
     def test_disabled_workflow_stops_before_another_launch(self):
-        code, calls, _ = self.invoke([(0, "pause=false\n")], active=[True, False])
+        code, calls, _, _ = self.invoke([(0, "pause=false\n")], active=[True, False])
         self.assertEqual(code, 0)
         self.assertEqual(calls, [0])
         self.assertNotIn("continue=true", self.output.read_text())
 
     def test_rejected_window_waits_before_requesting_continuation(self):
-        code, calls, sleeps = self.invoke([(0, "pause=false\n")] * 3)
+        code, calls, sleeps, _ = self.invoke([(0, "pause=false\n")] * 3)
         self.assertEqual(code, 0)
         self.assertEqual(calls, [0, 300, 600])
         self.assertEqual(sleeps, [290, 290, 290])
@@ -87,7 +90,7 @@ class RetryTests(unittest.TestCase):
 
     def test_total_budget_stops_without_sleep_or_continuation(self):
         os.environ["REMAINING_ATTEMPTS"] = "1"
-        code, calls, sleeps = self.invoke([(0, "pause=false\n")])
+        code, calls, sleeps, _ = self.invoke([(0, "pause=false\n")])
         self.assertEqual(code, 0)
         self.assertEqual(calls, [0])
         self.assertEqual(sleeps, [])
@@ -100,7 +103,7 @@ class RetryTests(unittest.TestCase):
         while remaining:
             os.environ["REMAINING_ATTEMPTS"] = str(remaining)
             self.output.write_text("")
-            code, calls, _ = self.invoke([(0, "pause=false\n")] * 60, attempts=60)
+            code, calls, _, _ = self.invoke([(0, "pause=false\n")] * 60, attempts=60)
             self.assertEqual(code, 0)
             total_calls += len(calls)
             output = self.output.read_text()
@@ -115,7 +118,7 @@ class RetryTests(unittest.TestCase):
 
     def test_short_initial_window_keeps_remaining_budget(self):
         os.environ["RETRY_WINDOW_ATTEMPTS"] = "1"
-        code, calls, sleeps = self.invoke([(0, "pause=false\n")])
+        code, calls, sleeps, _ = self.invoke([(0, "pause=false\n")])
         self.assertEqual(code, 0)
         self.assertEqual(calls, [0])
         self.assertEqual(sleeps, [290])
@@ -132,7 +135,7 @@ class RetryTests(unittest.TestCase):
                     launch.assert_not_called()
 
     def test_disabling_during_final_wait_prevents_continuation(self):
-        code, calls, sleeps = self.invoke([(0, "pause=false\n")], active=[True, False], attempts=1)
+        code, calls, sleeps, _ = self.invoke([(0, "pause=false\n")], active=[True, False], attempts=1)
         self.assertEqual(code, 0)
         self.assertEqual(calls, [0])
         self.assertEqual(sleeps, [290])
@@ -146,6 +149,24 @@ class RetryTests(unittest.TestCase):
         launch.assert_called_once()
         active.assert_not_called()
         self.assertFalse(self.output.exists())
+
+    def test_configurations_rotate_in_priority_order(self):
+        results = [(0, "pause=false\n")] * 5 + [(0, "pause=true\n")]
+        _, _, _, configurations = self.invoke(results, attempts=6)
+        self.assertEqual(configurations, [
+            ("2", "12"), ("1", "6"), ("1", "4"),
+            ("1", "2"), ("1", "1"), ("2", "12"),
+        ])
+
+    def test_rotation_continues_from_remaining_budget(self):
+        os.environ["REMAINING_ATTEMPTS"] = "939"
+        _, _, _, configurations = self.invoke([(0, "pause=true\n")])
+        self.assertEqual(configurations, [("1", "6")])
+
+    def test_rotation_overrides_conflicting_ambient_shape_values(self):
+        os.environ.update(VM_OCPUS="9", VM_MEMORY_GB="99")
+        _, _, _, configurations = self.invoke([(0, "pause=true\n")])
+        self.assertEqual(configurations, [("2", "12")])
 
     def test_launch_requires_output_before_calling_oci(self):
         del os.environ["GITHUB_OUTPUT"]
