@@ -8,13 +8,7 @@ import time
 
 INTERVAL_SECONDS = 300
 MAX_ATTEMPTS = 60
-VM_CONFIGURATIONS = (
-    ("2", "12"),
-    ("1", "6"),
-    ("1", "4"),
-    ("1", "2"),
-    ("1", "1"),
-)
+VM_CONFIGURATIONS = (("0.125", "1"),)
 SCRIPT = Path(__file__).with_name("provision.sh")
 
 

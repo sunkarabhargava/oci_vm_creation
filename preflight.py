@@ -82,16 +82,20 @@ def check(display_name, shape, ocpus, memory, boot_gb, image_os, image_version, 
     if len(matches) > 1:
         raise ValueError("Multiple target VMs exist. Resolve them manually before provisioning.")
     if matches and (matches[0]["shape"] != shape or matches[0]["availability-domain"] != ad):
-        raise ValueError("An existing target VM conflicts with the requested Hyderabad A1 VM.")
+        raise ValueError("An existing target VM conflicts with the requested shape.")
 
+    e2 = [i for i in instances if i["shape"] == "VM.Standard.E2.1.Micro"]
     a1 = [i for i in instances if i["shape"] == "VM.Standard.A1.Flex"]
-    used_cpu = sum(number(i["shape-config"]["ocpus"]) for i in a1)
-    used_memory = sum(number(i["shape-config"]["memory-in-gbs"]) for i in a1)
+    if shape == "VM.Standard.E2.1.Micro" and not matches and len(e2) >= 2:
+        raise ValueError("Existing E2 Micro instances use the two-instance Always Free allowance.")
+    quota_instances = e2 if shape == "VM.Standard.E2.1.Micro" else a1
+    used_cpu = sum(number(i["shape-config"]["ocpus"]) for i in quota_instances if i.get("shape-config"))
+    used_memory = sum(number(i["shape-config"]["memory-in-gbs"]) for i in quota_instances if i.get("shape-config"))
     used_disk = sum(number(v["size-in-gbs"]) for v in volumes)
     if not all(math.isfinite(n) and n >= 0 for n in (used_cpu, used_memory, used_disk)):
         raise ValueError("OCI returned invalid resource usage.")
     extra_cpu, extra_memory = (0, 0) if matches else (float(ocpus), float(memory))
-    if used_cpu + extra_cpu > 2 or used_memory + extra_memory > 12:
+    if shape == "VM.Standard.A1.Flex" and (used_cpu + extra_cpu > 2 or used_memory + extra_memory > 12):
         raise ValueError("Existing and requested A1 resources exceed 2 OCPUs or 12 GB RAM.")
     if used_disk > 200:
         raise ValueError("Existing boot and block volumes exceed the 200 GB free allowance.")

@@ -4,9 +4,9 @@ GitHub Actions retries OCI provisioning at five-minute intervals, with a total b
 
 ## Resource limits
 
-The retry runner cycles through `VM.Standard.A1.Flex` requests of 2 OCPUs/12 GB, 1/6, 1/4, 1/2, and 1/1 in that order, then repeats. The cycle continues across automatic workflow handoffs; direct preflight and provisioning-script invocations retain their configurable defaults. The boot volume uses up to 200 GB, reduced to the remaining free storage allowance when other boot or block volumes exist. It requires at least 50 GB of remaining storage and requests the Balanced boot-volume performance level (10 VPUs per GB).
+The retry runner requests the Always Free AMD `VM.Standard.E2.1.Micro` shape: 1/8 OCPU, 1 GB RAM and a 50 GB boot volume. The same fixed configuration is retried across automatic workflow handoffs. The boot volume uses the remaining free storage allowance and requests the Balanced boot-volume performance level (10 VPUs per GB).
 
-As checked on 5 October 2026, Oracle documents a combined A1 allowance of 2 OCPUs and 12 GB RAM for an Always Free tenancy, and 200 GB of combined boot and block volumes. These are tenancy-wide limits. The provisioner counts non-terminated instances, including stopped instances, and all non-terminated boot and block volumes across the root compartment and its subcompartments in Hyderabad. Inventory failures prevent launch.
+Oracle documents up to two Always Free E2 Micro instances and 200 GB of combined boot and block volumes. These are tenancy-wide limits. The provisioner counts non-terminated instances, including stopped instances, and all non-terminated boot and block volumes across the root compartment and its subcompartments in Hyderabad. Inventory failures prevent launch.
 
 Hyderabad must be the tenancy's home region. Another region, an unknown home region, a paid shape, a disabled free-tier guard, or insufficient remaining resources prevents launch. The provisioner does not change the account plan, existing VMs, networks, permissions, or other infrastructure.
 
@@ -98,7 +98,7 @@ A PAT for another repository is not sufficient. Share its local file path rather
 
 With the required environment variables and OCI CLI installed, `bash provision.sh` defaults to read-only preflight. To explicitly permit one launch, set `PROVISION_MODE=launch`. Local invocations exit after one attempt; they do not provide their own scheduler. The existing Dockerfile also runs once and defaults to preflight.
 
-Direct invocation retains these optional environment settings: `VM_OCPUS=2`, `VM_MEMORY_GB=12`, `VM_BOOT_VOLUME_GB=200`, `ASSIGN_PUBLIC_IP=true`, `OCI_IMAGE_OS=Canonical Ubuntu`, and `OCI_IMAGE_OS_VERSION=22.04`. Values can be reduced within the documented limits. The default image is the newest verified Ubuntu 22.04 Arm platform image available in Hyderabad, preserving the existing OS version.
+Direct invocation retains these optional environment settings: `VM_OCPUS=0.125`, `VM_MEMORY_GB=1`, `VM_BOOT_VOLUME_GB=50`, `ASSIGN_PUBLIC_IP=true`, `OCI_IMAGE_OS=Canonical Ubuntu`, and `OCI_IMAGE_OS_VERSION=22.04`. The default image is the newest verified Ubuntu 22.04 x86 platform image available in Hyderabad.
 
 The repository verification workflow runs Bash syntax checks and mocked tests without OCI credentials or cloud access:
 

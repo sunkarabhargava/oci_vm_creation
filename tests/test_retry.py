@@ -151,22 +151,19 @@ class RetryTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_configurations_rotate_in_priority_order(self):
-        results = [(0, "pause=false\n")] * 5 + [(0, "pause=true\n")]
-        _, _, _, configurations = self.invoke(results, attempts=6)
-        self.assertEqual(configurations, [
-            ("2", "12"), ("1", "6"), ("1", "4"),
-            ("1", "2"), ("1", "1"), ("2", "12"),
-        ])
+        results = [(0, "pause=false\n"), (0, "pause=true\n")]
+        _, _, _, configurations = self.invoke(results, attempts=2)
+        self.assertEqual(configurations, [("0.125", "1"), ("0.125", "1")])
 
     def test_rotation_continues_from_remaining_budget(self):
         os.environ["REMAINING_ATTEMPTS"] = "939"
         _, _, _, configurations = self.invoke([(0, "pause=true\n")])
-        self.assertEqual(configurations, [("1", "6")])
+        self.assertEqual(configurations, [("0.125", "1")])
 
     def test_rotation_overrides_conflicting_ambient_shape_values(self):
         os.environ.update(VM_OCPUS="9", VM_MEMORY_GB="99")
         _, _, _, configurations = self.invoke([(0, "pause=true\n")])
-        self.assertEqual(configurations, [("2", "12")])
+        self.assertEqual(configurations, [("0.125", "1")])
 
     def test_launch_requires_output_before_calling_oci(self):
         del os.environ["GITHUB_OUTPUT"]

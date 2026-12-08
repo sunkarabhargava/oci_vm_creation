@@ -66,10 +66,10 @@ printf '%s\n' "$SSH_PUB" > "$SSH_PUB_FILE"
 chmod 600 "$SSH_PUB_FILE"
 
 DISPLAY_NAME="${VM_DISPLAY_NAME:-oplify-agent}"
-SHAPE="${VM_SHAPE:-VM.Standard.A1.Flex}"
-OCPUS="${VM_OCPUS:-2}"
-MEMORY_GB="${VM_MEMORY_GB:-12}"
-BOOT_VOLUME_GB="${VM_BOOT_VOLUME_GB:-200}"
+SHAPE="${VM_SHAPE:-VM.Standard.E2.1.Micro}"
+OCPUS="${VM_OCPUS:-0.125}"
+MEMORY_GB="${VM_MEMORY_GB:-1}"
+BOOT_VOLUME_GB="${VM_BOOT_VOLUME_GB:-50}"
 ASSIGN_PUBLIC_IP="${ASSIGN_PUBLIC_IP:-true}"
 FREE_TIER_STRICT="${FREE_TIER_STRICT:-true}"
 OCI_IMAGE_OS="${OCI_IMAGE_OS:-Canonical Ubuntu}"
@@ -112,15 +112,14 @@ PY
 }
 
 # ---- Free-tier guardrails ----------------------------------
-validate_integer "VM_OCPUS" "$OCPUS"
+validate_number "VM_OCPUS" "$OCPUS"
 validate_number "VM_MEMORY_GB" "$MEMORY_GB"
 validate_integer "VM_BOOT_VOLUME_GB" "$BOOT_VOLUME_GB"
 
 is_true "$FREE_TIER_STRICT" || die "Free-tier checks cannot be disabled."
-[[ "$SHAPE" == "VM.Standard.A1.Flex" ]] || die "Only the Always Free Ampere A1 shape is allowed."
-[[ "$(float_lte "$OCPUS" "2")" == "1" && "$(float_lte "1" "$OCPUS")" == "1" ]] || die "VM_OCPUS must be between 1 and 2."
-[[ "$(float_lte "$MEMORY_GB" "12")" == "1" && "$(float_lte "1" "$MEMORY_GB")" == "1" ]] || die "VM_MEMORY_GB must be between 1 and 12."
-[[ "$(float_lte "$OCPUS" "$MEMORY_GB")" == "1" ]] || die "Allocate at least 1 GB of memory per OCPU."
+[[ "$SHAPE" == "VM.Standard.E2.1.Micro" ]] || die "Only the Always Free AMD E2 Micro shape is allowed."
+[[ "$OCPUS" == "0.125" ]] || die "VM_OCPUS must be 0.125 for VM.Standard.E2.1.Micro."
+[[ "$MEMORY_GB" == "1" ]] || die "VM_MEMORY_GB must be 1 for VM.Standard.E2.1.Micro."
 [[ "$(float_lte "50" "$BOOT_VOLUME_GB")" == "1" && "$(float_lte "$BOOT_VOLUME_GB" "200")" == "1" ]] || die "Boot volume must be between 50 and 200 GB."
 [[ "$ASSIGN_PUBLIC_IP" == "true" || "$ASSIGN_PUBLIC_IP" == "false" ]] || die "ASSIGN_PUBLIC_IP must be true or false."
 [[ -n "$DISPLAY_NAME" ]] || die "VM_DISPLAY_NAME cannot be empty."
@@ -168,7 +167,6 @@ LAUNCH_ARGS=(
     --availability-domain "$AVAILABILITY_DOMAIN"
     --display-name "$DISPLAY_NAME"
     --shape "$SHAPE"
-    --shape-config "{\"ocpus\": $OCPUS, \"memoryInGBs\": $MEMORY_GB}"
     --subnet-id "$SUBNET_ID"
     --assign-public-ip "$ASSIGN_PUBLIC_IP"
     --source-details "{\"sourceType\":\"image\",\"imageId\":\"$IMAGE_ID\",\"bootVolumeSizeInGBs\":$BOOT_VOLUME_GB,\"bootVolumeVpusPerGB\":10}"
@@ -178,6 +176,10 @@ LAUNCH_ARGS=(
     --connection-timeout 10
     --read-timeout 60
 )
+
+if [[ "$SHAPE" == "VM.Standard.A1.Flex" ]]; then
+    LAUNCH_ARGS+=(--shape-config "{\"ocpus\": $OCPUS, \"memoryInGBs\": $MEMORY_GB}")
+fi
 
 # Keep uncertain failures paused, including interruption during the request.
 set_output pause true
